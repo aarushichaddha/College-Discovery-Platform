@@ -11,11 +11,8 @@ const swaggerSpec = {
   },
   servers: [
     {
-      url: "{protocol}://{host}",
-      variables: {
-        protocol: { default: "http", enum: ["http", "https"] },
-        host: { default: "localhost:3000" },
-      },
+      url: "/",
+      description: "Default Server (Dynamic)",
     },
   ],
   tags: [
