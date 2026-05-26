@@ -1,0 +1,266 @@
+// College Discovery Platform — Prisma Schema
+// Database: PostgreSQL (Neon Serverless)
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ─── Auth Models (NextAuth.js) ────────────────────────────────────────────────
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String    @unique
+  emailVerified DateTime?
+  password      String? // null for OAuth users
+  image         String?
+  role          Role      @default(USER)
+
+  accounts      Account[]
+  sessions      Session[]
+  reviews       Review[]
+  questions     Question[]
+  answers       Answer[]
+  votes         Vote[]
+  savedColleges SavedCollege[]
+  savedComparisons SavedComparison[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+// ─── Core Domain Models ───────────────────────────────────────────────────────
+
+model College {
+  id          String      @id @default(cuid())
+  name        String
+  slug        String      @unique
+  city        String
+  state       String
+  type        CollegeType
+  established Int?
+  description String?
+  logoUrl     String?
+  coverUrl    String?
+  website     String?
+  avgRating   Float       @default(0)
+  reviewCount Int         @default(0)
+  approved    Boolean     @default(true)
+
+  courses     Course[]
+  placements  Placement[]
+  reviews     Review[]
+  questions   Question[]
+  savedBy     SavedCollege[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([name])
+  @@index([city, state])
+  @@index([type])
+  @@index([avgRating])
+}
+
+model Course {
+  id            String   @id @default(cuid())
+  collegeId     String
+  name          String // e.g., "B.Tech Computer Science"
+  degree        String // e.g., "B.Tech", "M.Tech", "MBA"
+  duration      Int // in years
+  fees          Float // per year in INR
+  examsAccepted String // comma-separated exams, e.g., "JEE Main, BITSAT"
+
+  college       College        @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  predictorData PredictorData[]
+
+  @@index([collegeId])
+  @@index([degree])
+}
+
+model Placement {
+  id             String @id @default(cuid())
+  collegeId      String
+  year           Int
+  avgPackage     Float // in LPA
+  medianPackage  Float // in LPA
+  highestPackage Float // in LPA
+  lowestPackage  Float? // in LPA
+  placementRate  Float // percentage (0-100)
+  totalStudents  Int?
+  totalPlaced    Int?
+
+  college College @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+
+  @@unique([collegeId, year])
+  @@index([collegeId])
+}
+
+model PredictorData {
+  id          String @id @default(cuid())
+  courseId     String
+  examName    String // e.g., "JEE Main", "JEE Advanced"
+  year        Int
+  category    String // e.g., "General", "OBC-NCL", "SC", "ST", "EWS"
+  gender      String @default("Gender-Neutral") // "Gender-Neutral", "Female-Only"
+  openingRank Int
+  closingRank Int
+
+  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@index([examName, category, closingRank])
+  @@index([courseId])
+}
+
+// ─── Reviews ──────────────────────────────────────────────────────────────────
+
+model Review {
+  id        String @id @default(cuid())
+  userId    String
+  collegeId String
+  rating    Float // 1.0 to 5.0
+  title     String
+  content   String
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  college College @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, collegeId]) // one review per user per college
+  @@index([collegeId])
+}
+
+// ─── Q&A / Discussion ────────────────────────────────────────────────────────
+
+model Question {
+  id          String @id @default(cuid())
+  userId      String
+  collegeId   String
+  title       String
+  body        String
+  answerCount Int    @default(0)
+
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  college College  @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  answers Answer[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([collegeId])
+}
+
+model Answer {
+  id         String  @id @default(cuid())
+  userId     String
+  questionId String
+  body       String
+  voteScore  Int     @default(0)
+  isAccepted Boolean @default(false)
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  question Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  votes    Vote[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([questionId])
+}
+
+model Vote {
+  id       String @id @default(cuid())
+  userId   String
+  answerId String
+  value    Int // 1 (upvote) or -1 (downvote)
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  answer Answer @relation(fields: [answerId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, answerId]) // one vote per user per answer
+}
+
+// ─── Saved Items ──────────────────────────────────────────────────────────────
+
+model SavedCollege {
+  id        String @id @default(cuid())
+  userId    String
+  collegeId String
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  college College @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@unique([userId, collegeId])
+}
+
+model SavedComparison {
+  id         String   @id @default(cuid())
+  userId     String
+  collegeIds String // comma-separated college IDs
+  label      String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+}
+
+// ─── Enums ────────────────────────────────────────────────────────────────────
+
+enum Role {
+  USER
+  ALUMNI
+  ADMIN
+}
+
+enum CollegeType {
+  GOVERNMENT
+  PRIVATE
+  DEEMED
+  IIT
+  NIT
+  IIIT
+}
